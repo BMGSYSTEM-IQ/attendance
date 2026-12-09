@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>تسجيل الحضور</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111;color:#141414;font:16px/1.6 Cairo,Tahoma,sans-serif;padding:20px 14px 40px}
+.c{max-width:640px;margin:0 auto;background:#fff;border-radius:20px;overflow:hidden}
+.h{background:#111;color:#fff;text-align:center;padding:18px;border-bottom:8px solid #ffc915}
+.h b{display:block;font-size:26px;color:#ffc915}.h span{color:#ccc}
+.b{padding:18px;display:grid;gap:14px}
+video,img{display:block;width:100%;border-radius:14px;background:#000}
+.btn{display:block;width:100%;min-height:52px;border:0;border-radius:12px;font:inherit;font-size:18px;font-weight:800;cursor:pointer;background:#ffc915;color:#141414}
+.btn.k{background:#e9e9e6}
+.btn:disabled{opacity:.5;cursor:wait}
+.msg{padding:12px 14px;border-radius:12px;background:#f3f3f0}
+.ok{background:#e8f6ee;color:#0a7d45;font-weight:700}
+.bad{background:#fdeaea;color:#c62828;font-weight:700}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="c">
+  <div class="h"><b id="title">تسجيل الحضور</b><span id="who">جارٍ التحقق من الرابط…</span></div>
+  <div class="b">
+    <div id="msg" class="msg">انتظر لحظة…</div>
+    <video id="v" playsinline autoplay muted hidden></video>
+    <img id="shot" alt="" hidden>
+    <button class="btn" id="snap" hidden>التقاط الصورة وتسجيل</button>
+    <button class="btn k" id="retry" hidden>إعادة المحاولة</button>
+  </div>
+</div>
+<script>
+(function(){
+  const q=new URLSearchParams(location.search),API=q.get('api')||'',TK=q.get('tk')||'';
+  const $=id=>document.getElementById(id);
+  const ERR={EXPIRED:'انتهت صلاحية هذا الرابط أو استُخدم مسبقاً. ارجع للتطبيق واضغط الزر مرة ثانية.',ALREADY_IN:'سجّلت حضورك اليوم مسبقاً.',NOT_IN:'سجّل حضورك أولاً قبل الخروج.',ALREADY_OUT:'سجّلت خروجك اليوم مسبقاً.',BAD_IMAGE:'الصورة غير صالحة، حاول مرة ثانية.'};
+  let info=null,off=0,stream=null;
+  const msg=(t,cls)=>{const m=$('msg');m.textContent=t;m.className='msg'+(cls?' '+cls:'')};
+  const pad=n=>String(n).padStart(2,'0');
+  const fmt=d=>d.getFullYear()+'/'+(d.getMonth()+1)+'/'+d.getDate()+'   '+pad(d.getHours())+':'+pad(d.getMinutes());
+
+  if(!/^https:\/\/script\.google\.com\//.test(API)||!/^[a-f0-9]{32}$/.test(TK)){msg('الرابط غير صحيح. افتح الكاميرا من زر الحضور في التطبيق.','bad');$('who').textContent='';return}
+
+  fetch(API+(API.indexOf('?')>=0?'&':'?')+'att='+TK).then(r=>r.json()).then(r=>{
+    if(!r.ok){msg(ERR[r.err]||('خطأ: '+r.err),'bad');$('who').textContent='';return}
+    info=r;off=r.now-Date.now();
+    $('title').textContent=r.type==='in'?'تسجيل الحضور':'تسجيل الخروج';
+    $('who').textContent=r.name+' · الدوام من '+r.start+' إلى '+r.end;
+    startCam();
+  }).catch(()=>{msg('تعذّر الاتصال بالسجل. تأكد من الإنترنت وحاول مرة ثانية.','bad');$('retry').hidden=false});
+
+  async function startCam(){
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280}},audio:false});
+      const v=$('v');v.srcObject=stream;v.hidden=false;$('snap').hidden=false;
+      msg('اسمح للمتصفح باستخدام الكاميرا، وخلّي وجهك واضح، ثم اضغط «التقاط الصورة».');
+    }catch(e){msg('تعذّر فتح الكاميرا. اضغط على أيقونة الكاميرا في شريط العنوان واختر «السماح دائماً»، ثم أعد تحميل الصفحة.','bad');$('retry').hidden=false}
+  }
+  function stamp(v){
+    const w=v.videoWidth,h=v.videoHeight,W=Math.min(960,w),H=Math.round(h*W/w),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+    x.drawImage(v,0,0,W,H);
+    const band=Math.max(80,Math.round(H*0.2)),fs=Math.round(band/3.2),now=new Date(Date.now()+off);
+    x.fillStyle='rgba(0,0,0,.65)';x.fillRect(0,H-band,W,band);
+    x.textAlign='right';x.direction='rtl';x.fillStyle='#ffc915';x.font='800 '+fs+'px Cairo, Tahoma, sans-serif';
+    x.fillText(info.name+' - '+(info.type==='in'?'حضور':'خروج'),W-16,H-band+fs*1.25);
+    x.direction='ltr';x.fillStyle='#fff';x.font='600 '+fs+'px Cairo, Tahoma, sans-serif';
+    x.fillText(fmt(now),W-16,H-band+fs*2.6);
+    return c.toDataURL('image/jpeg',0.8);
+  }
+  $('snap').onclick=()=>{
+    const v=$('v');if(!v.videoWidth){msg('انتظر حتى تشتغل الكاميرا.');return}
+    const url=stamp(v);
+    if(stream)stream.getTracks().forEach(t=>t.stop());
+    v.hidden=true;const im=$('shot');im.src=url;im.hidden=false;
+    const b=$('snap');b.disabled=true;b.textContent='جارٍ الإرسال…';msg('جارٍ تسجيل '+(info.type==='in'?'الحضور':'الخروج')+'…');
+    fetch(API,{method:'POST',body:JSON.stringify({tk:TK,dataUrl:url})}).then(r=>r.json()).then(r=>{
+      b.hidden=true;
+      if(!r.ok){msg(ERR[r.err]||('خطأ: '+r.err),'bad');return}
+      const t=new Date(r.t);
+      msg('تم تسجيل '+(r.type==='in'?'الحضور':'الخروج')+' الساعة '+pad(t.getHours())+':'+pad(t.getMinutes())+(r.late?(r.type==='in'?' (متأخر '+r.late+' دقيقة)':' (خروج مبكر '+r.late+' دقيقة)'):'')+'. تكدر تسكّر هذه الصفحة وترجع للتطبيق.','ok');
+    }).catch(()=>{b.disabled=false;b.textContent='إعادة الإرسال';msg('تعذّر الإرسال. تأكد من الإنترنت واضغط «إعادة الإرسال».','bad');
+      b.onclick=()=>{b.disabled=true;b.textContent='جارٍ الإرسال…';fetch(API,{method:'POST',body:JSON.stringify({tk:TK,dataUrl:url})}).then(r=>r.json()).then(r=>{b.hidden=true;msg(r.ok?'تم التسجيل. تكدر تسكّر هذه الصفحة.':(ERR[r.err]||'خطأ: '+r.err),r.ok?'ok':'bad')}).catch(()=>{b.disabled=false;b.textContent='إعادة الإرسال'})}});
+  };
+  $('retry').onclick=()=>location.reload();
+})();
+</script>
+</body>
+</html>
