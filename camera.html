@@ -47,7 +47,7 @@ video,img{display:block;width:100%;border-radius:14px;background:#000}
   if(!/^https:\/\/script\.google\.com\//.test(API)||!/^[a-f0-9]{32}$/.test(TK)){msg('الرابط غير صحيح. افتح الكاميرا من زر الحضور في التطبيق.','bad');$('who').textContent='';return}
 
   fetch(API+(API.indexOf('?')>=0?'&':'?')+'att='+TK).then(r=>r.json()).then(r=>{
-    if(!r.ok){msg(ERR[r.err]||('خطأ: '+r.err),'bad');$('who').textContent='';return}
+    if(!r.ok){msg(r.msg||ERR[r.err]||('خطأ: '+r.err),'bad');$('who').textContent='';return}
     info=r;off=r.now-Date.now();
     $('title').textContent=r.type==='in'?'تسجيل الحضور':'تسجيل الخروج';
     $('who').textContent=r.name+' · الدوام من '+r.start+' إلى '+r.end;
@@ -80,11 +80,12 @@ video,img{display:block;width:100%;border-radius:14px;background:#000}
     const b=$('snap');b.disabled=true;b.textContent='جارٍ الإرسال…';msg('جارٍ تسجيل '+(info.type==='in'?'الحضور':'الخروج')+'…');
     fetch(API,{method:'POST',body:JSON.stringify({tk:TK,dataUrl:url})}).then(r=>r.json()).then(r=>{
       b.hidden=true;
-      if(!r.ok){msg(ERR[r.err]||('خطأ: '+r.err),'bad');return}
+      if(!r.ok){msg(r.msg||ERR[r.err]||('خطأ: '+r.err),'bad');return}
+      if(r.msg){msg(r.msg,r.warn?'bad':'ok');return}
       const t=new Date(r.t);
       msg('تم تسجيل '+(r.type==='in'?'الحضور':'الخروج')+' الساعة '+pad(t.getHours())+':'+pad(t.getMinutes())+(r.late?(r.type==='in'?' (متأخر '+r.late+' دقيقة)':' (خروج مبكر '+r.late+' دقيقة)'):'')+'. تكدر تسكّر هذه الصفحة وترجع للتطبيق.','ok');
     }).catch(()=>{b.disabled=false;b.textContent='إعادة الإرسال';msg('تعذّر الإرسال. تأكد من الإنترنت واضغط «إعادة الإرسال».','bad');
-      b.onclick=()=>{b.disabled=true;b.textContent='جارٍ الإرسال…';fetch(API,{method:'POST',body:JSON.stringify({tk:TK,dataUrl:url})}).then(r=>r.json()).then(r=>{b.hidden=true;msg(r.ok?'تم التسجيل. تكدر تسكّر هذه الصفحة.':(ERR[r.err]||'خطأ: '+r.err),r.ok?'ok':'bad')}).catch(()=>{b.disabled=false;b.textContent='إعادة الإرسال'})}});
+      b.onclick=()=>{b.disabled=true;b.textContent='جارٍ الإرسال…';fetch(API,{method:'POST',body:JSON.stringify({tk:TK,dataUrl:url})}).then(r=>r.json()).then(r=>{b.hidden=true;msg(r.msg||(r.ok?'تم التسجيل. تكدر تسكّر هذه الصفحة.':(ERR[r.err]||'خطأ: '+r.err)),r.ok&&!r.warn?'ok':'bad')}).catch(()=>{b.disabled=false;b.textContent='إعادة الإرسال'})}});
   };
   $('retry').onclick=()=>location.reload();
 })();
